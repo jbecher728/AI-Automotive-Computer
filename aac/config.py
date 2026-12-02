@@ -17,11 +17,29 @@ DEFAULTS = {
         "adapter": "demo",         # none | demo | obd2 | xj_sbec
         "port": "auto",
     },
+    "can": {
+        # none | box (the ESP32's CAN port) | python-can (adapter on this computer) | sim
+        "backend": "none",
+        # python-can only: which adapter. socketcan/can0 on a Pi with a CAN HAT;
+        # slcan + /dev/ttyACM0 for a CANable; pcan, kvaser, gs_usb, vector...
+        "interface": "socketcan",
+        "channel": "can0",
+        "bitrate": 500000,
+        # A DBC file for your car (github.com/commaai/opendbc) to decode signals by name.
+        "dbc": "",
+        # python-can only. The ESP32 box uses its own copy of these, in config.h.
+        "tx_enabled": False,
+        "obd_enabled": True,
+        "max_frames_per_sec": 50,
+        "raw_tx_allow": [],
+        "actions": {},
+        "speed": {"id": 0},
+    },
     "policy": {
         "allow_remote_start": True,
         # Tools that do nothing until called again with confirm=true, so the AI
         # has to check with you first.
-        "confirm": ["start_engine", "stop_engine", "clear_fault_codes"],
+        "confirm": ["start_engine", "stop_engine", "clear_fault_codes", "can_send_frame", "can_send_signal"],
         # If engine data shows the car moving faster than this, refuse anything
         # that touches the ignition. Needs an engine adapter that reports speed.
         "moving_mph": 2,

@@ -9,6 +9,9 @@ and optionally clear_codes().
     none    no engine data (relay box only)
     demo    made-up numbers that follow the simulator's engine
     obd2    any 1996+ car through an ELM327 adapter (USB, Bluetooth, Wi-Fi)
+    can_obd2 any 2008+ car (and many 2003+) straight over the CAN bus: no ELM327,
+            uses whichever CAN backend aac.yaml sets (the ESP32 box, a python-can
+            adapter, or the simulator)
     xj_sbec 1991-95 Chrysler/Jeep SBEC (OBD1) through the xj-scanner Arduino Nano bridge
 """
 
@@ -204,7 +207,86 @@ class XjSbecEngine:
         return "fault codes erased (this also clears what the computer learned about fuel)"
 
 
-def open_engine(cfg: dict, box=None):
+class CanObdEngine:
+    """OBD-II (SAE J1979) straight over the CAN bus."""
+
+    name = "can_obd2"
+
+    def __init__(self, can, tx=0x7DF):
+        self.can = can
+        self.tx = tx
+        self.supported = None
+
+    def _ask(self, request: bytes):
+        from ..can import CanError
+        try:
+            return self.can.obd(request, self.tx)[1]
+        except CanError as e:
+            raise EngineError(str(e)) from e
+
+    def _supported(self):
+        if self.supported is None:
+            from ..can import obd
+            sup = []
+            for base in (0x00, 0x20, 0x40):
+                if base and base not in sup:
+                    break
+                try:
+                    sup += obd.decode_supported(base, obd.check_answer(0x01, self._ask(bytes([0x01, base])), base))
+                except (EngineError, obd.ObdError):
+                    if not base:
+                        raise
+                    break
+            self.supported = set(sup)
+        return self.supported
+
+    def read(self, names=None):
+        from ..can import obd
+        sup = self._supported()
+        out = []
+        for pid, (name, unit, _) in obd.PIDS.items():
+            if pid not in sup or (names and name not in names):
+                continue
+            try:
+                row = obd.decode_pid(pid, obd.check_answer(0x01, self._ask(bytes([0x01, pid])), pid))
+            except (EngineError, obd.ObdError):
+                continue
+            out.append(row)
+        return out
+
+    def summary(self):
+        mph = self.can.speed_mph()
+        try:
+            vals = {r["name"]: r["value"] for r in self.read(["rpm", "speed_mph"])}
+        except EngineError:
+            vals = {}
+        return {"rpm": vals.get("rpm"), "speed_mph": mph if mph is not None else vals.get("speed_mph")}
+
+    def codes(self):
+        from ..can import obd
+        out = []
+        for svc, kind in ((0x03, "stored"), (0x07, "pending")):
+            try:
+                codes = obd.decode_dtcs(svc, self._ask(bytes([svc])))
+            except (EngineError, obd.ObdError):
+                if svc == 0x03:
+                    raise
+                continue
+            out += [{"code": c, "status": kind, "description": obd.DTC_HINTS.get(c, "see the car's service info")}
+                    for c in codes]
+        return out
+
+    def clear_codes(self):
+        from ..can import obd
+        obd.check_answer(0x04, self._ask(bytes([0x04])))
+        return "fault codes cleared (this also resets the readiness monitors)"
+
+    def vin(self):
+        from ..can import obd
+        return obd.decode_vin(self._ask(bytes([0x09, 0x02])))
+
+
+def open_engine(cfg: dict, box=None, can=None):
     kind = str(cfg.get("adapter", "none"))
     if kind == "none":
         return NoEngine()
@@ -212,6 +294,10 @@ def open_engine(cfg: dict, box=None):
         return DemoEngine(box)
     if kind == "obd2":
         return Obd2Engine(cfg.get("port", "auto"))
+    if kind == "can_obd2":
+        if can is None or getattr(can, "name", "none") == "none":
+            raise ValueError("engine.adapter can_obd2 needs a CAN bus: set can.backend in aac.yaml")
+        return CanObdEngine(can, int(str(cfg.get("tx", "7DF")), 16))
     if kind == "xj_sbec":
         return XjSbecEngine(cfg.get("port", "auto"))
     raise ValueError(f"unknown engine adapter {kind!r} (use none, demo, obd2 or xj_sbec)")

@@ -136,3 +136,18 @@ def test_crank_capped_by_starter_max():
     assert pins["starter"]
     run(c, 5000, 5100)
     assert not pins["starter"]
+
+
+def test_moving_blocks_start_and_ignition():
+    c, pins = fresh()
+    c.sense_speed(True, 30.0)
+    assert not c.start(0)[0]
+    assert not c.set("ignition", True, 0)[0]
+    assert not pins["ignition"]
+    assert c.set("lights", True, 0)[0]
+    assert c.set("ignition", False, 0)[0]
+    c.sense_speed(True, 1.0)
+    assert c.set("ignition", True, 0)[0]
+    c.set("ignition", False, 0)
+    c.sense_speed(False, 30.0)
+    assert c.start(0)[0]

@@ -8,6 +8,7 @@ ESP32's HTTP API does.
 
 from __future__ import annotations
 
+import copy
 import threading
 import time
 from dataclasses import dataclass, field
@@ -39,6 +40,7 @@ class Timing:
     stall_ms: int = 5000
     deadtime_ms: int = 80
     run_volts: float = 13.2
+    moving_mph: float = 2.0
 
 
 # Matches the default table in firmware/aac_esp32/config.h.
@@ -56,6 +58,7 @@ DEFAULT_CHANNELS = [
 PH_IDLE, PH_PRIME, PH_CRANK, PH_VERIFY, PH_RUNNING, PH_FAILED = (
     "idle", "priming", "cranking", "verifying", "running", "failed")
 INHIBIT_MSG = "inhibit input is active (service/valet switch); commands refused"
+MOVING_MSG = "refused: the car is moving"
 STARTER_MSG = "the starter is only driven by the start sequence; use start"
 
 
@@ -92,10 +95,18 @@ class CarLogic:
         self.run_sense = False
         self.inhibit = False
         self.last_event = "boot"
+        self.speed_known = False
+        self.speed_mph = 0.0
 
     # inputs
     def sense(self, battery_v: float, run_sense: bool, inhibit: bool) -> None:
         self.battery_v, self.run_sense, self.inhibit = battery_v, run_sense, inhibit
+
+    def sense_speed(self, known: bool, mph: float) -> None:
+        self.speed_known, self.speed_mph = known, mph
+
+    def moving(self) -> bool:
+        return self.speed_known and self.speed_mph > self.timing.moving_mph
 
     def engine_running(self) -> bool:
         return self.run_sense or self.battery_v >= self.timing.run_volts
@@ -114,6 +125,8 @@ class CarLogic:
             return False, INHIBIT_MSG
         if self.channels[i].role == "starter":
             return False, STARTER_MSG
+        if self.channels[i].role in ("ignition", "accessory") and self.moving():
+            return False, MOVING_MSG
         if self.channels[i].kind == MOMENTARY:
             return self.pulse(name, self.channels[i].max_ms, now)
         self._engage(i, 0, now)
@@ -131,6 +144,8 @@ class CarLogic:
             return False, STARTER_MSG
         if ms <= 0:
             return False, "pulse length must be above 0 ms"
+        if self.channels[i].role in ("ignition", "accessory") and self.moving():
+            return False, MOVING_MSG
         if self.channels[i].max_ms and ms > self.channels[i].max_ms:
             ms = self.channels[i].max_ms
         self._engage(i, ms, now)
@@ -144,6 +159,8 @@ class CarLogic:
             return False, "no ignition or starter channel configured"
         if self.phase in (PH_PRIME, PH_CRANK, PH_VERIFY):
             return False, "a start is already in progress"
+        if self.moving():
+            return False, MOVING_MSG
         if self.engine_running():
             return False, "engine already running"
         if not _due(now, self.last_start_at + self.timing.cooldown_ms):
@@ -320,11 +337,12 @@ class SimBox:
 
     def __init__(self, channels=None, timing=None, clock=None, will_start=True):
         self.relays: dict[str, bool] = {}
-        self.logic = CarLogic(list(channels or DEFAULT_CHANNELS), timing or Timing(), self._write)
+        self.logic = CarLogic(copy.deepcopy(list(channels or DEFAULT_CHANNELS)), timing or Timing(), self._write)
         self.will_start = will_start
         self.engine_on = False
         self.crank_ms = 0
         self.inhibit = False
+        self.speed_source = None
         self._fake_clock = clock is not None
         self._now = clock if clock is not None else lambda: int(time.monotonic() * 1000)
         self._lock = threading.RLock()
@@ -351,6 +369,11 @@ class SimBox:
         else:
             volts = 12.5
         self.logic.sense(volts, False, self.inhibit)
+        # A simulated CAN bus (aac/can/simbus.py) plugs vehicle speed in here, like
+        # the firmware feeds CanCore's decoded speed to CarLogic.
+        if self.speed_source is not None:
+            known, mph = self.speed_source()
+            self.logic.sense_speed(known, mph)
 
     def _physics(self, dt: int) -> None:
         if not self._role_on("ignition"):
@@ -398,6 +421,7 @@ class SimBox:
                 "battery_v": round(lg.battery_v, 2), "engine_running": lg.engine_running(),
                 "start_phase": lg.phase, "remote_run_seconds_left": lg.run_seconds_left(now),
                 "inhibited": lg.inhibit, "last_event": lg.last_event, "wifi_rssi": 0,
+                "speed_mph": round(lg.speed_mph, 1) if lg.speed_known else None, "can_actions": [],
                 "channels": [
                     {"name": c.name, "kind": c.kind, "role": ROLES.index(c.role), "max_ms": c.max_ms,
                      "on": lg.is_on(i), "ms_left": lg.ms_left(i, now)}

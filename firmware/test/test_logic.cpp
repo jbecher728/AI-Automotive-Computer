@@ -199,6 +199,20 @@ int main() {
     runTo(c, 5000, 5100);
     CHECK(!pins[2]);
   }
+  {  // moving (known CAN speed): no start, no ignition on; off still works; unknown speed allows
+    CarLogic c = fresh();
+    c.senseSpeed(true, 30.0f);
+    CHECK(!c.start(0).ok);
+    CHECK(!c.set("ignition", true, 0).ok);
+    CHECK(!pins[1]);
+    CHECK(c.set("lights", true, 0).ok);
+    CHECK(c.set("ignition", false, 0).ok);
+    c.senseSpeed(true, 1.0f);
+    CHECK(c.set("ignition", true, 0).ok);
+    c.set("ignition", false, 0);
+    c.senseSpeed(false, 30.0f);  // stale / unknown
+    CHECK(c.start(0).ok);
+  }
   if (failures) { std::printf("%d check(s) failed\n", failures); return 1; }
   std::printf("all logic tests passed\n");
   return 0;

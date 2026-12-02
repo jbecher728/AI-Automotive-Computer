@@ -9,6 +9,7 @@
 // the big loads themselves. See docs/wiring.md.
 #pragma once
 #include "logic.h"
+#include "can_logic.h"
 
 // Most cheap relay boards switch ON when their input is pulled LOW.
 #define RELAY_ACTIVE_LOW true
@@ -53,3 +54,43 @@ static const Timing TIMING = {
   /* deadtimeMs   */ 80,
   /* runVolts     */ 13.2f,
 };
+
+// ---------------------------------------------------------------------------
+// CAN bus (see docs/can.md)
+//
+// The ESP32 has a CAN controller built in (TWAI). Add a 3.3 V CAN transceiver
+// (SN65HVD230 board, ~$3): its CTX to CAN_TX_PIN, CRX to CAN_RX_PIN, CANH/CANL to
+// the car (OBD-II port pins 6 and 14 on most cars). No 120 ohm terminator: the
+// car already has two, so remove or cut the one on the transceiver board.
+//
+// Start with CAN_TX_ENABLED false. The box then only listens: it can't send or
+// even acknowledge a frame, so it can't disturb the car. Turn transmit on only
+// once you know which frames you need.
+// ---------------------------------------------------------------------------
+#define CAN_ENABLED true
+#define CAN_TX_PIN 4
+#define CAN_RX_PIN 13
+#define CAN_BITRATE 500000      // 500k for most cars' OBD-II bus; 125k/250k on some body buses
+
+#define CAN_TX_ENABLED false    // false = listen-only. true = actions, raw frames and OBD requests
+#define CAN_OBD_ENABLED true    // OBD-II read requests (live data, codes, VIN); needs CAN_TX_ENABLED
+#define CAN_MAX_FRAMES_PER_SEC 50
+
+// Raw frames (can_send_frame) may only use these IDs. Empty = raw sending off.
+static const uint32_t CAN_RAW_TX_ALLOW[] = {0};
+static const int CAN_RAW_TX_ALLOW_COUNT = 0;
+
+// Named commands. These replace relays for cars whose locks, windows and so on are
+// CAN messages. The values below are PLACEHOLDERS: find your car's real frames
+// with the capture/diff tools (docs/can.md) or its DBC file before enabling them.
+// A role here takes over the shortcut tools (lock_doors uses the "lock" role).
+//  name      role         id      ext    len  data                         repeat  ms
+static const CanAction CAN_ACTIONS[] = {
+  {"can_lock",   ROLE_LOCK,   0x000, false, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0},
+};
+static const int CAN_ACTION_COUNT = 0;  // set to the number of real actions above
+
+// Vehicle speed on the bus, from your car's DBC. When set, the box itself refuses
+// start / ignition commands while the car moves. id 0 = not configured.
+//                       id     ext    byte n  bigEnd scale   offset kph
+static const SpeedSignal CAN_SPEED = {0x000, false, 0, 2, true, 0.01f, 0.0f, true};

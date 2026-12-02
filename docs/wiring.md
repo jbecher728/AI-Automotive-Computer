@@ -17,7 +17,7 @@ A relay board's contacts are usually rated 10 A, but car circuits like the start
 
 **Immobilizers:** most cars after the late 1990s have a chipped key. Closing the ignition and starter circuits is not enough; the engine computer won't run without the key's transponder. Commercial remote starters use a bypass module for this. Pre-immobilizer cars (like the 1994 Jeep in the original video) don't need one.
 
-**Newer cars (CAN bus):** locks, windows and lights may be commands on the CAN bus rather than wires. Then you'd add a CAN transceiver (SN65HVD230) to the ESP32 and send the right messages instead of switching relays. That isn't implemented yet. The relay approach still works on any wire you can find with a meter.
+**Newer cars (CAN bus):** locks, windows and lights may be commands on the CAN bus rather than wires. Add a CAN transceiver (SN65HVD230) to the ESP32 and use named CAN actions instead of relays. See [can.md](can.md). The relay approach still works on any wire you can find with a meter, and many builds mix the two.
 
 ## The box
 
@@ -31,6 +31,7 @@ car 12 V ──[100k]──┬──[22k]── ground
                    └──▶ ESP32 GPIO 34 (battery voltage; 15 V in = 2.7 V at the pin)
 
 GPIO 27 (inhibit) ──▶ hidden switch or hood pin switch to ground (optional)
+GPIO 4 / 13 (CAN TX/RX) ─▶ SN65HVD230 transceiver ─▶ CANH/CANL (OBD-II pins 6/14) (optional, see can.md)
 GPIO -1 (run sense) ─▶ optocoupler from oil-pressure light or tach (optional)
 ```
 
@@ -41,5 +42,6 @@ GPIO -1 (run sense) ─▶ optocoupler from oil-pressure light or tach (optional
 
 ## Engine data
 
+- **CAN cars (most 2008+):** set `can.backend` (see [can.md](can.md)) and `engine.adapter: can_obd2`. No ELM327 needed.
 - **1996 and newer:** plug an ELM327 adapter into the OBD-II port, set `engine.adapter: obd2`. USB works best. For Bluetooth, pair it, then set `port` to the serial device. For Wi-Fi, use `socket://192.168.0.10:35000`.
 - **1991–95 Chrysler/Jeep (SBEC, OBD1):** build the Arduino Nano bridge in `firmware/xj_bridge` (three wires to the 6-pin diagnostic plug), and set `engine.adapter: xj_sbec`. The full walkthrough is in [xj-scanner](https://github.com/MZULALI/xj-scanner). **Its cavity 6 is 12 V: never connect anything to it.**

@@ -16,6 +16,9 @@ This project lets software switch real circuits in a vehicle. Read this before y
 | Confirmation for start, stop, clear codes | MCP server (`aac/car.py`) | An AI could pass `confirm=true` without asking you. The prompt tells it not to; the audit log shows whether it did |
 | No ignition commands while moving | MCP server, using engine data | Only works when an engine adapter reports speed |
 | Audit log | MCP server | Not by itself |
+| CAN: listen-only by default; sends only named actions, allow-listed raw IDs and read-only OBD-II; rate limit; inhibit blocks sends | ESP32 (`can_logic.h`) | No (on the box backend) |
+| No start / ignition-on while CAN speed shows the car moving | ESP32 (`logic.h`, fed by `can_logic.h`) | No, once `CAN_SPEED` is set |
+| Raw CAN frames need `confirm=true` | MCP server | Same caveat as the other confirmations |
 
 The ESP32 rules are the ones to rely on. The server-side rules make a well-behaved AI safer, but treat them as guidance.
 
@@ -28,7 +31,8 @@ The ESP32 rules are the ones to rely on. The server-side rules make a well-behav
 5. **Never remote-start in an enclosed space** like a garage. Carbon monoxide kills. The run timer limits exposure but doesn't prevent it.
 6. **Bench-test the box on a 12 V supply** and click every relay before it goes in the car.
 7. **Fit the inhibit switch.** Flip it when the car is at a mechanic's, being driven by someone else, or parked somewhere remote start would be a bad idea.
-8. **Keep the token secret.** Anyone with the token, on a network that can reach the box, can unlock your car. Don't expose the ESP32 to the internet directly. Expose the MCP server through an authenticated tunnel instead (see [connect-ai.md](connect-ai.md)).
+8. **CAN: never allow-list brake, steering, throttle, airbag or transmission IDs.** Allow-list only body functions you've verified. Leave transmit off until you need it (see [can.md](can.md)).
+9. **Keep the token secret.** Anyone with the token, on a network that can reach the box, can unlock your car. Don't expose the ESP32 to the internet directly. Expose the MCP server through an authenticated tunnel instead (see [connect-ai.md](connect-ai.md)).
 
 ## Legal
 

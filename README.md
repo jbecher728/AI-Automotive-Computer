@@ -2,7 +2,7 @@
 
 Give any AI the keys to your car, with the safety rules built into the hardware.
 
-An ESP32 relay box wires into your car's switch circuits (ignition, starter, locks, windows, lights, wipers). An MCP server lets any AI that speaks MCP use the car: Claude, ChatGPT, Grok, Cursor, Codex, a local model. If your car has an engine computer we can read, the AI also gets live engine data and fault codes.
+An ESP32 relay box wires into your car's switch circuits (ignition, starter, locks, windows, lights, wipers), and optionally onto its **CAN bus**. An MCP server lets any AI that speaks MCP use the car: Claude, ChatGPT, Grok, Cursor, Codex, a local model. The AI also gets live engine data and fault codes, through OBD-II over CAN, an ELM327, or the 1991–95 Chrysler OBD1 bridge.
 
 Inspired by Muhammad Zulali's [xj-scanner](https://github.com/MZULALI/xj-scanner) and his "Claude built my 1994 Jeep a brain" video. His OBD1 Jeep scanner is built in here as one of the engine adapters. This version is vehicle-agnostic: you describe your car's wiring in one file.
 
@@ -11,6 +11,7 @@ Inspired by Muhammad Zulali's [xj-scanner](https://github.com/MZULALI/xj-scanner
  (Claude, ChatGPT, (laptop, Pi,                  (safety rules       (ignition, starter,
   Grok, local...)   Jetson)                       live here)          locks, windows...)
                        │
+                       │                         └──CAN──▶ car's CAN bus (OBD-II, body, speed)
                        └──USB/BT──▶ engine computer (OBD-II ELM327, or 1991-95 Chrysler OBD1)
 ```
 
@@ -43,6 +44,11 @@ Then hook the simulator to Claude (or any MCP client) and ask it to start the ca
 | `extend_run_time` | Keep a remote-started engine running another 15 minutes |
 | `emergency_stop` | Release every relay at once |
 | `clear_fault_codes` | Erase codes. Needs `confirm=true` |
+| `can_status`, `can_list_ids`, `can_capture`, `can_decode` | Watch the CAN bus: every ID, rates, moving bytes, DBC-decoded signals |
+| `can_record_baseline`, `can_find_changes` | Find an unknown signal: record, press the button, see which bytes changed |
+| `obd_query`, `read_vin` | Raw OBD-II over CAN, and the VIN |
+| `can_action` | Send a named CAN command you set up (lock, unlock, lights...) |
+| `can_send_frame`, `can_send_signal` | Raw frame or DBC signal, allow-listed IDs only. **Needs `confirm=true`** |
 
 ## Safety
 
@@ -55,13 +61,15 @@ These limits run **on the ESP32 itself**, so no AI, script or bug on the compute
 - **An inhibit input** (hidden switch or hood pin) blocks every command except "off". Use it when a mechanic has the car.
 - **All relays are off at power-up**, before Wi-Fi even starts. Every API call needs a token.
 
+The CAN bus is **listen-only by default**: the box can't send or even acknowledge a frame. When you turn transmit on, it sends only named actions you configured, allow-listed raw IDs and read-only OBD-II requests, with a rate limit. With a speed signal configured, the box itself refuses to start or switch on the ignition while the car moves. Details in [docs/can.md](docs/can.md).
+
 The computer side adds more checks: start/stop/clear-codes ask you first, ignition commands are refused while engine data shows the car moving, remote start can be turned off, and every command is logged to `logs/aac_audit.jsonl`.
 
 **Wire the ignition relay in parallel with the key**, like a commercial remote starter (see [docs/wiring.md](docs/wiring.md)). Then the box can only *add* ignition. It can never cut power to an engine someone started with the key and is driving. Read [docs/safety.md](docs/safety.md) before you connect anything to a car.
 
 ## Building the real thing
 
-1. **Parts (~$30–60):** ESP32 dev board, 8-channel relay board (5 V coil, opto-isolated), 12 V→5 V buck converter, inline fuse, 100k + 22k resistors, wire, Posi-Taps or T-taps. Optional: ELM327 adapter for engine data, Raspberry Pi or Jetson as the in-car computer.
+1. **Parts (~$30–60):** ESP32 dev board, 8-channel relay board (5 V coil, opto-isolated), 12 V→5 V buck converter, inline fuse, 100k + 22k resistors, wire, Posi-Taps or T-taps. Optional: SN65HVD230 CAN transceiver (~$3) for the CAN bus, ELM327 adapter for engine data on non-CAN cars, Raspberry Pi or Jetson as the in-car computer.
 2. **Find your car's wires.** Use a wiring diagram for your exact model and a multimeter. [docs/wiring.md](docs/wiring.md) explains what to look for on each circuit.
 3. **Edit [`firmware/aac_esp32/config.h`](firmware/aac_esp32/config.h)** to match: one line per relay, with pin, kind and role.
 4. **Flash it:** copy `secrets.example.h` to `secrets.h`, set Wi-Fi and the token, upload with the Arduino IDE (board "ESP32 Dev Module").
@@ -75,18 +83,19 @@ Or open this repo in Claude Code or Codex and say **"Help me build this for my c
 
 | Path | What |
 |---|---|
-| `firmware/aac_esp32/` | ESP32 relay box: `logic.h` (all safety rules), `config.h` (your wiring), web panel |
+| `firmware/aac_esp32/` | ESP32 relay box: `logic.h` (relay safety rules), `can_logic.h` (CAN rules, ISO-TP), `config.h` (your wiring), web panel |
 | `firmware/xj_bridge/` | Arduino Nano bridge for 1991–95 Chrysler/Jeep OBD1, from xj-scanner |
 | `firmware/test/` | Tests for the safety logic that run on any computer |
 | `aac/` | MCP server, CLI, simulator, ESP32 client, engine adapters |
-| `docs/` | Wiring, safety, connecting AIs, in-car computer setup |
+| `aac/can/` | CAN backends (ESP32, python-can, simulated car bus), OBD-II, capture/diff, DBC |
+| `docs/` | Wiring, CAN bus, safety, connecting AIs, in-car computer setup |
 | `tests/` | Python tests (`pytest`) |
 
 ## Tests
 
 ```sh
 .venv/bin/pip install -r requirements-dev.txt && .venv/bin/pytest -q
-g++ -std=c++17 -I firmware/aac_esp32 firmware/test/test_logic.cpp -o /tmp/t && /tmp/t
+for t in logic can; do g++ -std=c++17 -I firmware/aac_esp32 firmware/test/test_$t.cpp -o /tmp/$t && /tmp/$t; done
 ```
 
 CI runs both and compiles the ESP32 and Nano firmware on every push.

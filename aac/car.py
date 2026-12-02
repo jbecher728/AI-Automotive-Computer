@@ -13,6 +13,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .box import BoxError, open_box
+from .can import CanError, open_can
+from .can import obd as obdlib
+from .can.analysis import Dbc, diff as can_diff, record as can_record, summarize
 from .engine import EngineError, open_engine
 from .sim import ROLES
 
@@ -20,13 +23,19 @@ IGNITION_ROLES = ("ignition", "accessory", "starter")
 
 
 class Car:
-    def __init__(self, cfg: dict, box=None, engine=None, sleep=time.sleep):
+    MAX_CAPTURE_SECONDS = 30
+
+    def __init__(self, cfg: dict, box=None, engine=None, can=None, sleep=time.sleep):
         self.cfg = cfg
         self.policy = cfg["policy"]
         self.box = box if box is not None else open_box(cfg["box"])
-        self.engine = engine if engine is not None else open_engine(cfg["engine"], self.box)
+        self.can = can if can is not None else open_can(cfg.get("can", {"backend": "none"}), self.box)
+        self.engine = engine if engine is not None else open_engine(cfg["engine"], self.box, self.can)
         self.sleep = sleep
         self.audit_path = Path(cfg["audit_log"]) if cfg.get("audit_log") else None
+        dbc_path = (cfg.get("can") or {}).get("dbc")
+        self.dbc = Dbc(dbc_path) if dbc_path else None
+        self._baseline = None
 
     # ---- helpers ---------------------------------------------------------------
 
@@ -61,10 +70,16 @@ class Car:
 
     def _moving(self) -> dict | None:
         """Refuse ignition changes while the car is moving (when we can tell)."""
+        speed = None
         try:
-            speed = self.engine.summary().get("speed_mph")
+            speed = self.can.speed_mph()  # straight off the CAN bus, when a speed signal is set
         except Exception:
-            speed = None
+            pass
+        if speed is None:
+            try:
+                speed = self.engine.summary().get("speed_mph")
+            except Exception:
+                speed = None
         limit = float(self.policy.get("moving_mph", 2))
         if speed is not None and speed > limit:
             return {"ok": False, "error": f"refused: the car is moving ({speed} mph). "
@@ -74,7 +89,7 @@ class Car:
     def _guarded(self, tool: str, args: dict, fn) -> dict:
         try:
             result = fn()
-        except (BoxError, EngineError) as e:
+        except (BoxError, EngineError, CanError, obdlib.ObdError, ValueError) as e:
             result = {"ok": False, "error": str(e)}
         return self._audit(tool, args, result)
 
@@ -141,10 +156,23 @@ class Car:
 
     # ---- tools: named shortcuts -------------------------------------------------
 
+    def _can_action_for(self, role: str, suffix: str | None = None) -> str | None:
+        try:
+            acts = self.can.actions()
+        except CanError:
+            return None
+        for a in acts:
+            if a["role"] == role and (suffix is None or a["name"].endswith(suffix)):
+                return a["name"]
+        return None
+
     def _role_press(self, tool: str, role: str, seconds: float | None) -> dict:
         def run():
             ch = self._by_role(role)
             if ch is None:
+                act = self._can_action_for(role)  # no relay for it: a CAN action may do the job
+                if act:
+                    return {**self.can.action(act), "via": f"CAN action {act}"}
                 return {"ok": False, "error": f"this car has no {role.replace('_', ' ')} control wired"}
             ms = ch["max_ms"] if seconds is None else int(seconds * 1000)
             return self.box.pulse(ch["name"], ms)
@@ -154,6 +182,9 @@ class Car:
         def run():
             ch = self._by_role(role)
             if ch is None:
+                act = self._can_action_for(role, "_on" if on else "_off")
+                if act:
+                    return {**self.can.action(act), "via": f"CAN action {act}"}
                 return {"ok": False, "error": f"this car has no {role} control wired"}
             return self.box.set(ch["name"], on)
         return self._guarded(tool, {"on": on}, run)
@@ -236,3 +267,117 @@ class Car:
                 return {"ok": False, "error": f"the {self.engine.name} adapter can't clear codes"}
             return {"ok": True, "message": self.engine.clear_codes()}
         return self._guarded("clear_fault_codes", {"confirm": confirm}, run)
+
+    # ---- tools: CAN bus ----------------------------------------------------------
+
+    def _clamp(self, seconds: float) -> float:
+        return max(0.1, min(float(seconds), self.MAX_CAPTURE_SECONDS))
+
+    def _record(self, seconds: float, ids=None):
+        sleep = getattr(self.can, "advance", None)
+        sleeper = (lambda s: sleep(int(s * 1000))) if getattr(self.can, "fake", False) and sleep else self.sleep
+        return can_record(self.can, self._clamp(seconds), ids=ids, sleep=sleeper)
+
+    def can_status(self) -> dict:
+        try:
+            st = self.can.status()
+            st["actions"] = self.can.actions()
+            st["dbc"] = bool(self.dbc)
+            return st
+        except CanError as e:
+            return {"ok": False, "error": str(e)}
+
+    def can_list_ids(self) -> dict:
+        try:
+            ids = self.can.ids()
+        except CanError as e:
+            return {"ok": False, "error": str(e)}
+        for row in ids:
+            row["changed_bytes"] = [b for b in range(8) if row.get("changed", 0) & (1 << b)]
+            row.pop("changed", None)
+        return {"ok": True, "count": len(ids), "ids": ids}
+
+    def can_capture(self, seconds: float = 2.0, ids: list[str] | None = None, decode: bool = True) -> dict:
+        def run():
+            want = {int(i, 16) for i in ids} if ids else None
+            frames = self._record(seconds, want)
+            out = {"ok": True, "seconds": self._clamp(seconds), "frames": len(frames), "by_id": summarize(frames)}
+            if decode and self.dbc:
+                out["decoded"] = self.dbc.latest(frames)
+            if len(frames) <= 60:
+                out["raw"] = [{"ms": f.ms, "id": f.id_hex(), "data": f.data.hex().upper()} for f in frames]
+            return out
+        return self._guarded("can_capture", {"seconds": seconds, "ids": ids}, run)
+
+    def can_record_baseline(self, seconds: float = 5.0) -> dict:
+        def run():
+            self._baseline = self._record(seconds)
+            return {"ok": True, "frames": len(self._baseline),
+                    "message": "baseline saved. Now have the person do the thing (press the button, open the "
+                               "door) while you call can_find_changes."}
+        return self._guarded("can_record_baseline", {"seconds": seconds}, run)
+
+    def can_find_changes(self, seconds: float = 5.0, include_noisy: bool = False) -> dict:
+        def run():
+            if not self._baseline:
+                return {"ok": False, "error": "call can_record_baseline first"}
+            change = self._record(seconds)
+            found = can_diff(self._baseline, change, include_noisy)
+            return {"ok": True, "frames": len(change), "changes": found,
+                    "hint": "Repeat the press/no-press cycle to confirm. A byte that follows the action every "
+                            "time is a candidate; a lock command is usually a different (sent) ID from the "
+                            "status byte that reports the result."}
+        return self._guarded("can_find_changes", {"seconds": seconds}, run)
+
+    def can_decode(self, seconds: float = 1.0, messages: list[str] | None = None) -> dict:
+        def run():
+            if not self.dbc:
+                return {"ok": False, "error": "no DBC file set (can.dbc in aac.yaml)"}
+            return {"ok": True, "signals": self.dbc.latest(self._record(seconds), messages)}
+        return self._guarded("can_decode", {"seconds": seconds, "messages": messages}, run)
+
+    def can_action(self, name: str) -> dict:
+        return self._guarded("can_action", {"name": name}, lambda: self.can.action(name))
+
+    def can_send_frame(self, id: str, data: str, ext: bool = False, confirm: bool = False) -> dict:
+        args = {"id": id, "data": data, "ext": ext, "confirm": confirm}
+        ask = self._needs_confirm("can_send_frame", confirm)
+        if ask:
+            return ask
+        return self._guarded("can_send_frame", args,
+                             lambda: self.can.send(int(id, 16), bytes.fromhex(data.replace(" ", "")), ext))
+
+    def can_send_signal(self, message: str, signals: dict, confirm: bool = False) -> dict:
+        args = {"message": message, "signals": signals, "confirm": confirm}
+        ask = self._needs_confirm("can_send_signal", confirm)
+        if ask:
+            return ask
+
+        def run():
+            if not self.dbc:
+                return {"ok": False, "error": "no DBC file set (can.dbc in aac.yaml)"}
+            fid, payload, ext = self.dbc.encode(message, signals)
+            r = self.can.send(fid, payload, ext)
+            return {**r, "id": f"{fid:X}", "data": payload.hex().upper()}
+        return self._guarded("can_send_signal", args, run)
+
+    def obd_query(self, request: str, ecu: str = "7DF") -> dict:
+        def run():
+            req = bytes.fromhex(request.replace(" ", ""))
+            if req[:1] == b"\x04":
+                return {"ok": False, "error": "service 04 erases codes; use clear_fault_codes (it asks first)"}
+            ecu_id, answer = self.can.obd(req, int(ecu, 16))
+            out = {"ok": True, "ecu": f"{ecu_id:X}", "answer": answer.hex().upper()}
+            if len(req) == 2 and req[0] == 0x01:
+                try:
+                    out["decoded"] = obdlib.decode_pid(req[1], obdlib.check_answer(0x01, answer, req[1]))
+                except obdlib.ObdError as e:
+                    out["decode_error"] = str(e)
+            return out
+        return self._guarded("obd_query", {"request": request, "ecu": ecu}, run)
+
+    def read_vin(self) -> dict:
+        def run():
+            _, answer = self.can.obd(bytes([0x09, 0x02]))
+            return {"ok": True, "vin": obdlib.decode_vin(answer)}
+        return self._guarded("read_vin", {}, run)

@@ -37,6 +37,7 @@ struct Timing {
   uint32_t stallMs;         // engine "running" lost for this long -> ignition off
   uint32_t deadtimeMs;      // gap between releasing one relay and engaging its partner
   float runVolts;           // battery above this = alternator charging = engine running
+  float movingMph = 2.0f;   // with a known vehicle speed above this, no start / ignition on
 };
 
 struct Result {
@@ -85,7 +86,15 @@ class CarLogic {
     inhibit_ = inhibit;
   }
 
+  // Vehicle speed, when the box can see it (decoded from the CAN bus). Unknown speed
+  // doesn't block anything: cars without a speed signal still work.
+  void senseSpeed(bool known, float mph) {
+    speedKnown_ = known;
+    speedMph_ = mph;
+  }
+
   bool engineRunning() const { return runSense_ || batteryV_ >= t_.runVolts; }
+  bool moving() const { return speedKnown_ && speedMph_ > t_.movingMph; }
 
   // ---- commands --------------------------------------------------------------
   Result set(const char* name, bool on, uint32_t now) {
@@ -94,6 +103,8 @@ class CarLogic {
     if (!on) { off(i); if (ch_[i].role == ROLE_IGNITION) abortStart("ignition switched off"); return {true, "off"}; }
     if (inhibit_) return {false, "inhibit input is active (service/valet switch); commands refused"};
     if (ch_[i].role == ROLE_STARTER) return {false, "the starter is only driven by the start sequence; use start"};
+    if ((ch_[i].role == ROLE_IGNITION || ch_[i].role == ROLE_ACCESSORY) && moving())
+      return {false, "refused: the car is moving"};
     if (ch_[i].kind == MOMENTARY) return pulse(name, ch_[i].maxMs, now);
     engage(i, 0, now);
     if (ch_[i].role == ROLE_IGNITION) armIgnitionTimer(now);
@@ -106,6 +117,8 @@ class CarLogic {
     if (inhibit_) return {false, "inhibit input is active (service/valet switch); commands refused"};
     if (ch_[i].role == ROLE_STARTER) return {false, "the starter is only driven by the start sequence; use start"};
     if (ms == 0) return {false, "pulse length must be above 0 ms"};
+    if ((ch_[i].role == ROLE_IGNITION || ch_[i].role == ROLE_ACCESSORY) && moving())
+      return {false, "refused: the car is moving"};
     if (ch_[i].maxMs && ms > ch_[i].maxMs) ms = ch_[i].maxMs;  // clamp, never exceed
     engage(i, ms, now);
     return {true, "pulsing"};
@@ -116,6 +129,7 @@ class CarLogic {
     int ign = byRole(ROLE_IGNITION), sta = byRole(ROLE_STARTER);
     if (ign < 0 || sta < 0) return {false, "no ignition or starter channel configured"};
     if (phase_ == PH_PRIME || phase_ == PH_CRANK || phase_ == PH_VERIFY) return {false, "a start is already in progress"};
+    if (moving()) return {false, "refused: the car is moving"};
     if (engineRunning()) return {false, "engine already running"};
     if (!due(now, lastStartAt_ + t_.cooldownMs)) return {false, "starter cooling down; wait and try again"};
     lastStartAt_ = now;
@@ -297,5 +311,7 @@ class CarLogic {
   bool ignTimed_ = false;
   float batteryV_ = 0;
   bool runSense_ = false, inhibit_ = false;
+  bool speedKnown_ = false;
+  float speedMph_ = 0;
   const char* lastEvent_ = "boot";
 };

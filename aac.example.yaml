@@ -13,9 +13,26 @@ engine:
   # none    relay box only
   # demo    made-up numbers (pairs with the simulator)
   # obd2    1996+ cars, ELM327 adapter (USB / Bluetooth / Wi-Fi)
+  # can_obd2 CAN cars (most 2008+), straight over can.backend, no ELM327
   # xj_sbec 1991-95 Chrysler/Jeep SBEC, Arduino Nano bridge (firmware/xj_bridge)
   adapter: demo
   port: auto          # serial port, or auto. For a Wi-Fi ELM327: socket://192.168.0.10:35000
+
+can:
+  # none | box (the ESP32's CAN port) | python-can (adapter on this computer) | sim
+  backend: none
+  # python-can only: socketcan + can0 (Pi CAN HAT), slcan + /dev/ttyACM0 (CANable), pcan, kvaser, gs_usb...
+  interface: socketcan
+  channel: can0
+  bitrate: 500000
+  dbc: ""              # e.g. opendbc/toyota_nodsu_pt_generated.dbc, to decode signals by name
+  # The rest applies to python-can only; the ESP32 uses its own copy in config.h.
+  tx_enabled: false    # listen-only until you know which frames you need
+  obd_enabled: true
+  max_frames_per_sec: 50
+  raw_tx_allow: []     # e.g. ["0x2A0"]. Never brake/steering/throttle/airbag/transmission IDs.
+  actions: {}          # e.g. can_lock: {role: lock, id: "0x2A0", data: "01", repeat: 3, interval_ms: 20}
+  speed: {id: 0}       # e.g. {id: "0x3E9", start_byte: 2, n_bytes: 2, big_endian: true, scale: 0.01, kph: true}
 
 policy:
   allow_remote_start: true

@@ -21,7 +21,8 @@ button.on{background:#2f6f3e}button.warn{background:#7a5a12}button.stop{backgrou
 <input id="tok" type="password" placeholder="token"><button onclick="saveTok()">Save</button></div>
 <div id="ui">
 <div class="stat"><span>Engine</span><b id="eng">-</b><span>Start</span><b id="ph">-</b>
-<span>Run time left</span><b id="left">-</b><span>Last event</span><b id="ev">-</b></div>
+<span>Run time left</span><b id="left">-</b><span>Speed</span><b id="spd">-</b>
+<span>CAN bus</span><b id="can">-</b><span>Last event</span><b id="ev">-</b></div>
 <div class="row"><button class="warn" onclick="api('start')">Start engine</button>
 <button onclick="api('stop')">Stop engine</button><button onclick="api('keepalive')">+15 min</button></div>
 <div class="row" id="chans"></div>
@@ -43,6 +44,8 @@ document.getElementById('eng').textContent=s.engine_running?'running':'off';
 document.getElementById('ph').textContent=s.start_phase+(s.inhibited?' (INHIBITED)':'');
 document.getElementById('left').textContent=s.remote_run_seconds_left?Math.ceil(s.remote_run_seconds_left/60)+' min':'-';
 document.getElementById('ev').textContent=s.last_event;
+document.getElementById('spd').textContent=s.speed_mph==null?'unknown':s.speed_mph+' mph';
+document.getElementById('can').textContent=s.can;
 const box=document.getElementById('chans');box.innerHTML='';s.channels.filter(c=>c.name!='starter').forEach(c=>box.appendChild(chan(c)))}catch(e){}}
 show();setInterval(()=>{if(tok)poll()},1500);
 </script></body></html>)HTML";

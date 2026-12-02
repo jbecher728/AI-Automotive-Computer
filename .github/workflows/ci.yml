@@ -15,7 +15,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: g++ -std=c++17 -Wall -Wextra -Werror -I firmware/aac_esp32 firmware/test/test_logic.cpp -o test_logic && ./test_logic
+      - run: |
+          for t in logic can; do
+            g++ -std=c++17 -Wall -Wextra -Werror -I firmware/aac_esp32 firmware/test/test_$t.cpp -o test_$t && ./test_$t
+          done
 
   firmware-build:
     runs-on: ubuntu-latest

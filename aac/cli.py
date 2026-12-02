@@ -5,6 +5,8 @@
     python -m aac.cli set <name> on|off      python -m aac.cli press <name> <seconds>
     python -m aac.cli start | stop | keepalive | estop
     python -m aac.cli engine | codes
+    python -m aac.cli can | can-ids | can-capture 3 | obd 010C | vin
+    python -m aac.cli can-action can_lock | can-send 2A0 01
     python -m aac.cli --sim demo             # run a scripted tour on the simulator
 """
 
@@ -36,7 +38,7 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     cfg = config_mod.load(a.config)
     if a.sim:
-        cfg["box"]["url"], cfg["engine"]["adapter"] = "sim", "demo"
+        cfg["box"]["url"], cfg["engine"]["adapter"], cfg["can"]["backend"] = "sim", "demo", "sim"
     car = Car(cfg)
     x = a.args
 
@@ -57,6 +59,13 @@ def main(argv=None) -> None:
         "estop": lambda: car.emergency_stop(),
         "engine": lambda: car.read_engine_data(x or None),
         "codes": lambda: car.read_fault_codes(),
+        "can": lambda: car.can_status(),
+        "can-ids": lambda: car.can_list_ids(),
+        "can-capture": lambda: car.can_capture(float(x[0]) if x else 2.0),
+        "can-send": lambda: car.can_send_frame(x[0], x[1], confirm=True),
+        "can-action": lambda: car.can_action(x[0]),
+        "obd": lambda: car.obd_query(x[0], x[1] if len(x) > 1 else "7DF"),
+        "vin": lambda: car.read_vin(),
     }
     if a.cmd == "demo":
         for label, fn in [("unlock", car.unlock_doors), ("lights on", lambda: car.headlights(True)),

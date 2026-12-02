@@ -33,6 +33,11 @@ wired into its switches, plus (if configured) its engine computer.
 - A remote-started engine switches itself off after the run timer (usually 15
   minutes) unless extend_run_time is called.
 - If anything looks wrong, call emergency_stop: it releases every relay.
+- CAN bus: reading (can_capture, can_list_ids, obd_query, can_decode) is safe.
+  To find an unknown signal: can_record_baseline while nothing is touched, then
+  ask the person to press the button and call can_find_changes. Never invent
+  frames to send: can_send_frame needs confirm=true and only works for IDs the
+  owner allow-listed; prefer can_action, which the owner set up.
 - Report what the data shows; don't guess at a diagnosis.
 """
 
@@ -134,6 +139,69 @@ def build_server(car: Car) -> MCPServer:
         Requires confirm=true after the person has agreed."""
         return car.clear_fault_codes(confirm)
 
+    # ---- CAN bus -------------------------------------------------------------------
+
+    @mcp.tool(annotations=READ)
+    def can_status() -> dict:
+        """CAN bus state: backend, listen-only or normal, bitrate, frame and error counters,
+        vehicle speed (if a speed signal is set), named CAN actions, raw-send allow-list."""
+        return car.can_status()
+
+    @mcp.tool(annotations=READ)
+    def can_list_ids() -> dict:
+        """Every CAN ID seen since the last clear: last payload, count, period, which bytes just changed."""
+        return car.can_list_ids()
+
+    @mcp.tool(annotations=READ)
+    def can_capture(seconds: float = 2.0, ids: list[str] | None = None, decode: bool = True) -> dict:
+        """Record CAN traffic for `seconds` (max 30). Returns per-ID rate, distinct payloads and moving
+        bytes; raw frames if few; DBC-decoded signals if a DBC is set. `ids` = hex IDs to keep."""
+        return car.can_capture(seconds, ids, decode)
+
+    @mcp.tool(annotations=READ)
+    def can_record_baseline(seconds: float = 5.0) -> dict:
+        """Step 1 of finding a signal: record traffic while nothing is touched."""
+        return car.can_record_baseline(seconds)
+
+    @mcp.tool(annotations=READ)
+    def can_find_changes(seconds: float = 5.0, include_noisy: bool = False) -> dict:
+        """Step 2: record while the person presses the button / opens the door, then list the
+        IDs and bytes that took values never seen in the baseline."""
+        return car.can_find_changes(seconds, include_noisy)
+
+    @mcp.tool(annotations=READ)
+    def can_decode(seconds: float = 1.0, messages: list[str] | None = None) -> dict:
+        """Latest signal values by name, decoded with the car's DBC file."""
+        return car.can_decode(seconds, messages)
+
+    @mcp.tool(annotations=READ)
+    def obd_query(request: str, ecu: str = "7DF") -> dict:
+        """Raw OBD-II request over CAN, e.g. "010C" (rpm), "0100" (supported PIDs), "0902" (VIN).
+        ecu: 7DF = all, 7E0-7E7 = one. Read-only services only."""
+        return car.obd_query(request, ecu)
+
+    @mcp.tool(annotations=READ)
+    def read_vin() -> dict:
+        """The car's VIN, over OBD-II on the CAN bus."""
+        return car.read_vin()
+
+    @mcp.tool(annotations=ACT)
+    def can_action(name: str) -> dict:
+        """Send a named CAN command (see can_status: actions). These were set up for this car."""
+        return car.can_action(name)
+
+    @mcp.tool(annotations=RISKY)
+    def can_send_frame(id: str, data: str, ext: bool = False, confirm: bool = False) -> dict:
+        """Send one raw CAN frame (hex id, hex data up to 8 bytes). Only allow-listed IDs, only when
+        transmit is enabled. Requires confirm=true after the person has agreed to this exact frame."""
+        return car.can_send_frame(id, data, ext, confirm)
+
+    @mcp.tool(annotations=RISKY)
+    def can_send_signal(message: str, signals: dict, confirm: bool = False) -> dict:
+        """Encode signals with the DBC and send that message (same allow-list as can_send_frame).
+        Requires confirm=true after the person has agreed."""
+        return car.can_send_signal(message, signals, confirm)
+
     return mcp
 
 
@@ -185,6 +253,7 @@ def main(argv=None) -> None:
     cfg = config_mod.load(a.config)
     if a.sim:
         cfg["box"]["url"] = "sim"
+        cfg["can"]["backend"] = "sim"
         if cfg["engine"]["adapter"] != "none":
             cfg["engine"]["adapter"] = "demo"
     mcp = build_server(Car(cfg))
