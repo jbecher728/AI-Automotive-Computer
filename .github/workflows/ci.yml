@@ -10,6 +10,7 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
+      - run: python -m aac.build --check
 
   firmware-logic:
     runs-on: ubuntu-latest
@@ -30,4 +31,14 @@ jobs:
           arduino-cli core install esp32:esp32 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core install arduino:avr
       - run: arduino-cli compile --fqbn esp32:esp32:esp32 firmware/aac_esp32
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - name: Firmware builds with each ECU connector's generated build_config.h
+        run: |
+          for c in megasquirt haltech speeduino rusefi holley holley:serial=123456 obd2-can; do
+            python -m aac.build --add "$c" --can box --config /tmp/aac.yaml --out /tmp/build -y
+            arduino-cli compile --fqbn esp32:esp32:esp32 firmware/aac_esp32
+          done
+          rm firmware/aac_esp32/build_config.h
       - run: arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328old firmware/xj_bridge

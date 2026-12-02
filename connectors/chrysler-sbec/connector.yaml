@@ -1,0 +1,10 @@
+id: chrysler-sbec
+name: Chrysler/Jeep 1991-95 SBEC (OBD1), via the xj-scanner Nano bridge
+category: ecu
+kind: builtin
+adapter: xj_sbec
+summary: Pre-OBD-II Chrysler/Jeep engine computers, through the $3 Arduino Nano bridge from xj-scanner.
+params:
+  port:
+    default: auto
+    help: Serial port of the Nano bridge, or "auto".

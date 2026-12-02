@@ -131,7 +131,8 @@ def policy_from_cfg(cfg: dict) -> tuple[CanPolicy, list[CanAction], SpeedSignal]
     s = cfg.get("speed") or {}
     speed = SpeedSignal(_int(s.get("id", 0)), bool(s.get("ext", False)), int(s.get("start_byte", 0)),
                         int(s.get("n_bytes", 2)), bool(s.get("big_endian", True)), float(s.get("scale", 0.01)),
-                        float(s.get("offset", 0)), bool(s.get("kph", True)))
+                        float(s.get("offset", 0)), bool(s.get("kph", True)),
+                        _int(s.get("id_mask", 0xFFFFFFFF)), bool(s.get("signed", False)))
     return pol, actions, speed
 
 

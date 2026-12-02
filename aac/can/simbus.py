@@ -58,6 +58,7 @@ class SimCarBus(LocalCan):
         self.queue: list[tuple[int, CanFrame]] = []
         self.mf: dict[int, dict] = {}  # ECU id -> pending multi-frame answer
         self.next_due = {0x0C9: 0, 0x1F5: 0, 0x2A5: 0, 0x3E9: 0}
+        self.emulators: list = []  # (decoder, values, next_due): aftermarket ECUs broadcasting on this bus
         pol, actions, speed = policy_from_cfg(cfg or SIM_CFG)
         super().__init__(pol, actions, speed, clock=(lambda: self.t) if fake_clock else None)
         if not fake_clock:
@@ -91,7 +92,9 @@ class SimCarBus(LocalCan):
     def _step(self, dt: int) -> None:
         with self.lock:
             self.t += dt
+ 
             self._periodic()
+            self._emulated()
             due = [q for q in self.queue if q[0] <= self.t]
             self.queue = [q for q in self.queue if q[0] > self.t]
             for _, f in due:
@@ -125,6 +128,26 @@ class SimCarBus(LocalCan):
                 if fid == 0x1F5:
                     self.counter += 1
                 self._emit(fid, data)
+
+    def emulate(self, decoder, values: dict, period_ms: int = 20) -> None:
+        """Make an aftermarket ECU (a connector's decoder) broadcast on the simulated bus.
+        rpm follows the simulated engine and speed_mph follows speed_kph."""
+        with self.lock:
+            self.emulators.append([decoder, dict(values), 0, period_ms])
+
+    def _emulated(self) -> None:
+        for em in self.emulators:
+            decoder, values, due, period = em
+            if self.t < due:
+                continue
+            em[2] = self.t + period
+            v = dict(values)
+            if "rpm" in v:
+                v["rpm"] = v["rpm"] if self.engine_on else 0
+            if "speed_mph" in v:
+                v["speed_mph"] = round(self.speed_kph * 0.621371, 1)
+            for f in decoder.encode(v):
+                self.queue.append((self.t, f))
 
     def _write(self, f: CanFrame) -> bool:
         """A frame the tester (us) put on the bus: the car reacts."""

@@ -1,0 +1,10 @@
+id: obd2-can
+name: OBD-II over CAN (most 2008+ cars, many 2003+)
+category: ecu
+kind: builtin
+adapter: can_obd2
+summary: Standard OBD-II straight off the CAN bus. Live data, trouble codes, VIN. No ELM327 needed.
+can:
+  bitrate: 500000
+  extended: false
+  needs_tx: true          # OBD-II asks the ECU; the box must be allowed to transmit

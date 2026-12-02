@@ -13,6 +13,8 @@ and optionally clear_codes().
             uses whichever CAN backend aac.yaml sets (the ESP32 box, a python-can
             adapter, or the simulator)
     xj_sbec 1991-95 Chrysler/Jeep SBEC (OBD1) through the xj-scanner Arduino Nano bridge
+    connectors  one or more connectors from connectors/ (MegaSquirt, Holley, Haltech...),
+            chosen with the builder: python -m aac.build
 """
 
 from __future__ import annotations
@@ -294,6 +296,9 @@ def open_engine(cfg: dict, box=None, can=None):
         return DemoEngine(box)
     if kind == "obd2":
         return Obd2Engine(cfg.get("port", "auto"))
+    if kind == "connectors":
+        from ..connectors import open_sources
+        return open_sources(cfg.get("sources") or [], box, can)
     if kind == "can_obd2":
         if can is None or getattr(can, "name", "none") == "none":
             raise ValueError("engine.adapter can_obd2 needs a CAN bus: set can.backend in aac.yaml")

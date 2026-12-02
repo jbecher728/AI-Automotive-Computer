@@ -55,6 +55,8 @@ class SpeedSignal:
     scale: float = 0.01
     offset: float = 0.0
     kph: bool = True
+    id_mask: int = 0xFFFFFFFF  # ID bits that must match (Holley puts the ECU serial in the low bits)
+    signed: bool = False
 
 
 @dataclass
@@ -287,14 +289,12 @@ class CanCore:
 
     def _decode_speed(self, f: CanFrame, now: int) -> None:
         sp = self.sp
-        if not sp.id or f.id != sp.id or f.ext != sp.ext:
+        if not sp.id or ((f.id ^ sp.id) & sp.id_mask) or f.ext != sp.ext:
             return
-        if sp.start_byte + sp.n_bytes > len(f.data):
+        if sp.n_bytes not in (1, 2, 4) or sp.start_byte + sp.n_bytes > len(f.data):
             return
-        raw = f.data[sp.start_byte]
-        if sp.n_bytes == 2:
-            nxt = f.data[sp.start_byte + 1]
-            raw = (raw << 8) | nxt if sp.big_endian else raw | (nxt << 8)
+        chunk = f.data[sp.start_byte:sp.start_byte + sp.n_bytes]
+        raw = int.from_bytes(chunk, "big" if sp.big_endian else "little", signed=sp.signed)
         v = raw * sp.scale + sp.offset
         if sp.kph:
             v *= 0.621371

@@ -1,0 +1,10 @@
+id: obd2-elm327
+name: OBD-II through an ELM327 adapter (any 1996+ car)
+category: ecu
+kind: builtin
+adapter: obd2
+summary: Any OBD-II car (CAN or older protocols) through a USB, Bluetooth or Wi-Fi ELM327.
+params:
+  port:
+    default: auto
+    help: Serial port of the adapter, "auto", or socket://IP:PORT for Wi-Fi adapters.

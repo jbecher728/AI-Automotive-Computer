@@ -169,3 +169,20 @@ def test_obd_policy():
     d, sent2 = make(obd=False)
     assert not d.obd_request(0x7DF, False, bytes([1, 0]), 0)[0]
     assert not sent2
+
+
+def test_speed_4_byte_signed_masked_and_little_endian():
+    holley = SpeedSignal(0x1E049000, True, 4, 4, True, 1 / 256, 0.0, False, id_mask=0xFFFFF800, signed=True)
+    c = CanCore([], holley, CanPolicy(True, True, 50, [], 2.0), lambda f: True)
+    c.on_frame(F(0x1E0492D0, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x80, ext=True), 100)
+    assert c.speed_known(100) and abs(c.speed_mph - 30.5) < 0.01
+    c.on_frame(F(0x1E04D2D0, 0, 0, 0, 0, 0, 0, 0x50, 0, ext=True), 200)
+    assert abs(c.speed_mph - 30.5) < 0.01
+    c.on_frame(F(0x1E0492D0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0x00, ext=True), 300)
+    assert c.speed_mph == 0.0
+    d = CanCore([], SpeedSignal(0x201, False, 6, 1, False, 1.0, 0.0, True), CanPolicy(), lambda f: True)
+    d.on_frame(F(0x201, 0, 0, 0, 0, 0, 0, 100, 0), 10)
+    assert 62.1 < d.speed_mph < 62.2
+    e = CanCore([], SpeedSignal(0x300, False, 0, 2, False, 0.1, 0.0, True), CanPolicy(), lambda f: True)
+    e.on_frame(F(0x300, 0xE8, 0x03), 10)
+    assert 62.1 < e.speed_mph < 62.2

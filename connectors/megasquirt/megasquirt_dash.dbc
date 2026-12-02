@@ -1,0 +1,43 @@
+VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: MS
+
+CM_ "MegaSquirt Simplified Dash Broadcasting (MS2/Extra 3.4+, MS3 1.4+, MicroSquirt).
+Written for AI Automotive Computer from the official spec, msextra.com/doc/pdf/Megasquirt_CAN_Broadcast.pdf,
+section 1, and cross-checked against rusEFI's MegaSquirt emitter (firmware/controllers/can/can_dash_ms.cpp).
+11-bit IDs from base 1512 (0x5E8), big-endian, 500 kbit/s.";
+
+BO_ 1512 MS_DASH_0: 8 MS
+ SG_ map : 7|16@0- (0.1,0) [0|6553.5] "kPa" Vector__XXX
+ SG_ rpm : 23|16@0+ (1,0) [0|65535] "rpm" Vector__XXX
+ SG_ clt : 39|16@0- (0.1,0) [-3276.8|3276.7] "degF" Vector__XXX
+ SG_ tps : 55|16@0- (0.1,0) [-3276.8|3276.7] "%" Vector__XXX
+
+BO_ 1513 MS_DASH_1: 8 MS
+ SG_ pw1 : 7|16@0+ (0.001,0) [0|65.535] "ms" Vector__XXX
+ SG_ pw2 : 23|16@0+ (0.001,0) [0|65.535] "ms" Vector__XXX
+ SG_ mat : 39|16@0- (0.1,0) [-3276.8|3276.7] "degF" Vector__XXX
+ SG_ adv_deg : 55|16@0- (0.1,0) [-3276.8|3276.7] "deg" Vector__XXX
+
+BO_ 1514 MS_DASH_2: 8 MS
+ SG_ afrtgt1 : 7|8@0+ (0.1,0) [0|25.5] "AFR" Vector__XXX
+ SG_ AFR1 : 15|8@0+ (0.1,0) [0|25.5] "AFR" Vector__XXX
+ SG_ EGOcor1 : 23|16@0- (0.1,0) [-3276.8|3276.7] "%" Vector__XXX
+ SG_ egt1 : 39|16@0- (0.1,0) [-3276.8|3276.7] "degF" Vector__XXX
+ SG_ pwseq1 : 55|16@0- (0.001,0) [-32.768|32.767] "ms" Vector__XXX
+
+BO_ 1515 MS_DASH_3: 8 MS
+ SG_ batt : 7|16@0- (0.1,0) [-3276.8|3276.7] "V" Vector__XXX
+ SG_ sensors1 : 23|16@0- (0.1,0) [-3276.8|3276.7] "" Vector__XXX
+ SG_ sensors2 : 39|16@0- (0.1,0) [-3276.8|3276.7] "" Vector__XXX
+ SG_ knk_rtd : 55|8@0+ (0.1,0) [0|25.5] "deg" Vector__XXX
+
+BO_ 1516 MS_DASH_4: 8 MS
+ SG_ VSS1 : 7|16@0+ (0.1,0) [0|6553.5] "m/s" Vector__XXX
+ SG_ tc_retard : 23|16@0- (0.1,0) [-3276.8|3276.7] "deg" Vector__XXX
+ SG_ launch_timing : 39|16@0- (0.1,0) [-3276.8|3276.7] "deg" Vector__XXX
+

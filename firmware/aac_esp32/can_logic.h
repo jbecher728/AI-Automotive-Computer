@@ -39,16 +39,19 @@ struct CanAction {
   uint16_t intervalMs;
 };
 
-// Where vehicle speed lives on the bus (from the car's DBC file). id 0 = none.
+// Where vehicle speed lives on the bus (from the car's DBC file or an ECU
+// connector). id 0 = none. The builder (python -m aac.build) fills this in.
 struct SpeedSignal {
   uint32_t id;
   bool ext;
   uint8_t startByte;
-  uint8_t nBytes;     // 1 or 2
+  uint8_t nBytes;     // 1, 2 or 4
   bool bigEndian;
   float scale;
   float offset;
   bool kph;           // signal is km/h (converted to mph)
+  uint32_t idMask = 0xFFFFFFFF;  // ID bits that must match (Holley puts the ECU serial in the low bits)
+  bool isSigned = false;
 };
 
 struct CanPolicy {
@@ -313,13 +316,21 @@ class CanCore {
   }
 
   void decodeSpeed(const CanFrame& f, uint32_t now) {
-    if (!sp_.id || f.id != sp_.id || f.ext != sp_.ext) return;
+    if (!sp_.id || ((f.id ^ sp_.id) & sp_.idMask) || f.ext != sp_.ext) return;
+    if (sp_.nBytes != 1 && sp_.nBytes != 2 && sp_.nBytes != 4) return;
     if (sp_.startByte + sp_.nBytes > f.len) return;
-    uint32_t raw = f.data[sp_.startByte];
-    if (sp_.nBytes == 2) {
-      raw = sp_.bigEndian ? (raw << 8) | f.data[sp_.startByte + 1] : raw | (f.data[sp_.startByte + 1] << 8);
+    uint32_t raw = 0;
+    for (int i = 0; i < sp_.nBytes; i++) {
+      uint32_t b = f.data[sp_.startByte + (sp_.bigEndian ? i : sp_.nBytes - 1 - i)];
+      raw = (raw << 8) | b;
     }
-    float v = raw * sp_.scale + sp_.offset;
+    float v;
+    if (sp_.isSigned) {
+      int32_t s = sp_.nBytes == 4 ? (int32_t)raw : sp_.nBytes == 2 ? (int32_t)(int16_t)raw : (int32_t)(int8_t)raw;
+      v = s * sp_.scale + sp_.offset;
+    } else {
+      v = raw * sp_.scale + sp_.offset;
+    }
     if (sp_.kph) v *= 0.621371f;
     if (v < 0) v = 0;
     speedMph_ = v;

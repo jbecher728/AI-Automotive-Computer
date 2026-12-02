@@ -1,0 +1,21 @@
+id: holley
+name: Holley EFI (HP, Dominator, Terminator X, Terminator X Max, Sniper)
+category: ecu
+kind: can_broadcast
+summary: Live engine data from Holley's CAN output in Racepak mode.
+can:
+  bitrate: 1000000
+  extended: true
+  decoder: decoder.py
+params:
+  serial:
+    default: any
+    help: The ECU serial number printed on its label (decimal). With "any", the first Holley ECU heard is used.
+speed: speed_mph
+sim: {rpm: 950, injector_pw_ms: 2.6, fuel_flow_lbh: 11.7, closed_loop: 1, injector_duty_pct: 3.7, afr_left: 14.5,
+      closed_loop_comp_pct: 0.5, afr_target: 14.0, afr_right: 14.5, timing_deg: 22.5, afr: 14.5, map_kpa: 35,
+      knock_retard_deg: 0, intake_air_f: 95, throttle_pct: 1.0, baro_kpa: 99.5, coolant_f: 188,
+      oil_pressure_psi: 35, battery_v: 13.9, pedal_pct: 0, fuel_pressure_psi: 42.4, line_pressure_pct: 0, speed_mph: 0}
+sources:
+  - NHRA EFI Specifications (Holley/Racepak monitor packets), via github.com/350SBC/AutoDashBackEnd (MIT)
+  - Real capture in samples/holley_racepak_idle.log

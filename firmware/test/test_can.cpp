@@ -199,6 +199,33 @@ int main() {
     CHECK(!d.obdRequest(0x7DF, false, ok, 2, 0).ok);
     CHECK(sent.empty());
   }
+  {  // speed: 4-byte signed fixed-point, ID mask (Holley: serial in the low 11 bits), little-endian
+    SpeedSignal holley = {0x1E049000, true, 4, 4, true, 1.0f / 256, 0.0f, false};
+    holley.idMask = 0xFFFFF800;
+    holley.isSigned = true;
+    sent.clear();
+    CanCore c(ACTIONS, 3, holley, policy(), sender);
+    c.begin(0);
+    c.onFrame(frame(0x1E0492D0, {0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x80}, true), 100);  // 7808/256 = 30.5 mph
+    CHECK(c.speedKnown(100));
+    CHECK(c.speedMph() > 30.49f && c.speedMph() < 30.51f);
+    c.onFrame(frame(0x1E04D2D0, {0, 0, 0, 0, 0, 0, 0x50, 0}, true), 200);  // other channel: ignored
+    CHECK(c.speedMph() > 30.49f && c.speedMph() < 30.51f);
+    c.onFrame(frame(0x1E0492D0, {0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0x00}, true), 300);  // -1 mph -> clamped to 0
+    CHECK(c.speedMph() == 0.0f);
+
+    SpeedSignal le = {0x201, false, 6, 1, false, 1.0f, 0.0f, true};  // rusEFI: byte 6, kph
+    CanCore d(ACTIONS, 3, le, policy(), sender);
+    d.begin(0);
+    d.onFrame(frame(0x201, {0, 0, 0, 0, 0, 0, 100, 0}), 10);
+    CHECK(d.speedMph() > 62.1f && d.speedMph() < 62.2f);
+
+    SpeedSignal le16 = {0x300, false, 0, 2, false, 0.1f, 0.0f, true};
+    CanCore e(ACTIONS, 3, le16, policy(), sender);
+    e.begin(0);
+    e.onFrame(frame(0x300, {0xE8, 0x03}), 10);  // 1000 * 0.1 = 100 km/h
+    CHECK(e.speedMph() > 62.1f && e.speedMph() < 62.2f);
+  }
   if (failures) { std::printf("%d check(s) failed\n", failures); return 1; }
   std::printf("all CAN tests passed\n");
   return 0;

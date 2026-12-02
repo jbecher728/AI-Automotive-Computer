@@ -1,0 +1,36 @@
+id: haltech
+name: Haltech (Elite, Nexus, and other ECUs using Haltech's broadcast)
+category: ecu
+kind: can_broadcast
+summary: Live engine data from Haltech's ECU CAN broadcast protocol.
+can:
+  bitrate: 1000000
+  extended: false
+  dbc: haltech_broadcast.dbc
+signals:
+  rpm: ECU_EngineData1.RPM
+  map_kpa: ECU_EngineData1.Manifold_Pressure
+  throttle_pct: ECU_EngineData1.Throttle_Position
+  fuel_pressure_psi: {signal: ECU_EngineData2.Fuel_Pressure, convert: kpa_to_psi}
+  oil_pressure_psi: {signal: ECU_EngineData2.Oil_Pressure, convert: kpa_to_psi}
+  injector_duty_pct: ECU_InjectionIgnition.Injection_Stage_1_Duty_Cycle
+  timing_deg: ECU_InjectionIgnition.Ignition_Angle_Leading
+  injector_pw_ms: ECU_InjectionTime.Injection_Stage_1_Time
+  lambda: ECU_Wideband1to4.Wideband_Sensor_1
+  afr: {signal: ECU_Wideband1to4.Wideband_Sensor_1, convert: lambda_to_afr}
+  speed_mph: {signal: ECU_VehicleIntakeCam.Vehicle_Speed, convert: kph_to_mph}
+  gear: ECU_VehicleIntakeCam.Gear
+  battery_v: ECU_BatteryBoostBaro.Battery_Voltage
+  baro_kpa: ECU_BatteryBoostBaro.Barometric_Pressure
+  coolant_f: {signal: ECU_Temperatures.Coolant_Temperature, convert: k_to_f}
+  intake_air_f: {signal: ECU_Temperatures.Air_Temperature, convert: k_to_f}
+  fuel_temp_f: {signal: ECU_Temperatures.Fuel_Temperature, convert: k_to_f}
+  oil_temp_f: {signal: ECU_Temperatures.Oil_Temperature, convert: k_to_f}
+speed: speed_mph
+sim: {rpm: 900, map_kpa: 40, throttle_pct: 2, fuel_pressure_psi: 43, oil_pressure_psi: 32, timing_deg: 16,
+      injector_duty_pct: 3.1, injector_pw_ms: 2.2, lambda: 1.0, afr: 14.7, speed_mph: 0, gear: 0,
+      battery_v: 14.0, baro_kpa: 100.5, coolant_f: 186, intake_air_f: 90, fuel_temp_f: 80, oil_temp_f: 175}
+sources:
+  - https://support.haltech.com/portal/en/kb/articles/haltech-can-ecu-broadcast-protocol
+  - https://github.com/rusefi/rusefi firmware/controllers/can/can_dash_haltech.cpp and .dbc
+  - https://github.com/speeduino/speeduino speeduino/comms_CAN.cpp

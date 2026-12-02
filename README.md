@@ -4,6 +4,8 @@ Give any AI the keys to your car, with the safety rules built into the hardware.
 
 An ESP32 relay box wires into your car's switch circuits (ignition, starter, locks, windows, lights, wipers), and optionally onto its **CAN bus**. An MCP server lets any AI that speaks MCP use the car: Claude, ChatGPT, Grok, Cursor, Codex, a local model. The AI also gets live engine data and fault codes, through OBD-II over CAN, an ELM327, or the 1991–95 Chrysler OBD1 bridge.
 
+**Aftermarket EFI:** MegaSquirt/MicroSquirt, Holley (HP, Dominator, Terminator X, Sniper), Haltech, Speeduino and rusEFI plug in as **connectors**. Pick yours with the builder and the AI reads that ECU's live data over CAN. Your ECU keeps running the engine; this project only reads it.
+
 Inspired by Muhammad Zulali's [xj-scanner](https://github.com/MZULALI/xj-scanner) and his "Claude built my 1994 Jeep a brain" video. His OBD1 Jeep scanner is built in here as one of the engine adapters. This version is vehicle-agnostic: you describe your car's wiring in one file.
 
 ```
@@ -31,6 +33,30 @@ Then hook the simulator to Claude (or any MCP client) and ask it to start the ca
     "args": ["-m", "aac.server", "--sim"],
     "cwd": "/full/path/to/AI-Automotive-Computer" } } }
 ```
+
+## Pick your ECU: the connector builder
+
+```sh
+python -m aac.build                              # step-by-step wizard
+python -m aac.build --list                       # everything available
+python -m aac.build --add megasquirt --can box   # MegaSquirt via the ESP32's CAN port
+python -m aac.build --add holley:serial=123456 --can python-can --channel can0
+python -m aac.build --add rusefi --can sim       # try it on the simulator right now
+```
+
+The builder checks your picks fit together (one CAN bus runs at one speed) and self-tests each connector. It then writes `aac.yaml`, the firmware's `build_config.h` (bus speed, listen-only mode, and the ECU's speed signal so the box can refuse to start while moving), and `build/SETUP.md` with the exact steps for your ECU.
+
+| Connector | For |
+|---|---|
+| `megasquirt` | MegaSquirt MS2/MS3/MS3-Pro, MicroSquirt, MSPNP |
+| `holley` | Holley HP, Dominator, Terminator X / X Max, Sniper (Racepak CAN output) |
+| `haltech` | Haltech Elite, Nexus |
+| `speeduino` | Speeduino on Teensy/STM32 boards |
+| `rusefi` | rusEFI, FOME, epicEFI boards |
+| `obd2-can`, `obd2-elm327` | Factory ECUs, over CAN or through an ELM327 |
+| `chrysler-sbec` | 1991–95 Chrysler/Jeep OBD1 |
+
+ECU connectors are read-only: no tune changes, ever. Adding a new ECU is one folder; see [connectors/README.md](connectors/README.md).
 
 ## What the AI can do
 
@@ -88,6 +114,8 @@ Or open this repo in Claude Code or Codex and say **"Help me build this for my c
 | `firmware/test/` | Tests for the safety logic that run on any computer |
 | `aac/` | MCP server, CLI, simulator, ESP32 client, engine adapters |
 | `aac/can/` | CAN backends (ESP32, python-can, simulated car bus), OBD-II, capture/diff, DBC |
+| `aac/connectors.py`, `aac/build.py` | Connector runtime, and the builder |
+| `connectors/` | One folder per ECU integration: manifest, DBC or decoder, setup guide |
 | `docs/` | Wiring, CAN bus, safety, connecting AIs, in-car computer setup |
 | `tests/` | Python tests (`pytest`) |
 
@@ -101,6 +129,8 @@ for t in logic can; do g++ -std=c++17 -I firmware/aac_esp32 firmware/test/test_$
 CI runs both and compiles the ESP32 and Nano firmware on every push.
 
 ## Credits and license
+
+ECU protocol sources are credited in [connectors/README.md](connectors/README.md). rusEFI's DBC (GPLv3) is included unchanged; the Holley test capture comes from 350SBC/AutoDashBackEnd (MIT).
 
 The OBD1 engine adapter (`aac/engine/xj/`, `firmware/xj_bridge/`) comes from [xj-scanner](https://github.com/MZULALI/xj-scanner) by Muhammad Zulali. Its parameter tables come from [ChryslerScanner](https://github.com/laszlodaniel/ChryslerScanner) by László Dániel. Both are GPLv3, so this project is GPLv3 too.
 

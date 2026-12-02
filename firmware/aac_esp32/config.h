@@ -11,6 +11,12 @@
 #include "logic.h"
 #include "can_logic.h"
 
+// Settings written by the connector builder (python -m aac.build), if you used it.
+// Anything it defines wins over the defaults below.
+#if __has_include("build_config.h")
+#include "build_config.h"
+#endif
+
 // Most cheap relay boards switch ON when their input is pulled LOW.
 #define RELAY_ACTIVE_LOW true
 
@@ -67,13 +73,21 @@ static const Timing TIMING = {
 // even acknowledge a frame, so it can't disturb the car. Turn transmit on only
 // once you know which frames you need.
 // ---------------------------------------------------------------------------
+#ifndef CAN_ENABLED
 #define CAN_ENABLED true
+#endif
 #define CAN_TX_PIN 4
 #define CAN_RX_PIN 13
+#ifndef CAN_BITRATE
 #define CAN_BITRATE 500000      // 500k for most cars' OBD-II bus; 125k/250k on some body buses
+#endif
 
+#ifndef CAN_TX_ENABLED
 #define CAN_TX_ENABLED false    // false = listen-only. true = actions, raw frames and OBD requests
+#endif
+#ifndef CAN_OBD_ENABLED
 #define CAN_OBD_ENABLED true    // OBD-II read requests (live data, codes, VIN); needs CAN_TX_ENABLED
+#endif
 #define CAN_MAX_FRAMES_PER_SEC 50
 
 // Raw frames (can_send_frame) may only use these IDs. Empty = raw sending off.
@@ -90,7 +104,12 @@ static const CanAction CAN_ACTIONS[] = {
 };
 static const int CAN_ACTION_COUNT = 0;  // set to the number of real actions above
 
-// Vehicle speed on the bus, from your car's DBC. When set, the box itself refuses
-// start / ignition commands while the car moves. id 0 = not configured.
+// Vehicle speed on the bus, from your car's DBC or an ECU connector. When set, the box
+// itself refuses start / ignition commands while the car moves. id 0 = not configured.
+// The builder sets this automatically for MegaSquirt, Haltech, Speeduino, rusEFI and Holley.
+#ifdef AAC_BUILD_SPEED
+static const SpeedSignal CAN_SPEED = AAC_BUILD_SPEED;
+#else
 //                       id     ext    byte n  bigEnd scale   offset kph
 static const SpeedSignal CAN_SPEED = {0x000, false, 0, 2, true, 0.01f, 0.0f, true};
+#endif

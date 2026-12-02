@@ -1,0 +1,44 @@
+id: rusefi
+name: rusEFI (Proteus, uaEFI, Hellen, microRusEFI, Mazduino, FOME, epicEFI)
+category: ecu
+kind: can_broadcast
+summary: rusEFI's own "CAN verbose" broadcast, decoded with rusEFI's official DBC.
+can:
+  bitrate: 500000
+  extended: false
+  dbc: rusEFI_CAN_verbose.dbc
+  default_base_id: 0x200
+params:
+  base_id:
+    default: 0x200
+    help: rusEFI's verbose CAN base ID (default 0x200; change only if you changed it in TunerStudio).
+signals:
+  rpm: BASE1.RPM
+  timing_deg: BASE1.IgnitionTiming
+  injector_duty_pct: BASE1.InjDuty
+  speed_mph: {signal: BASE1.VehicleSpeed, convert: kph_to_mph}
+  pedal_pct: BASE2.PPS
+  throttle_pct: BASE2.TPS1
+  map_kpa: BASE3.MAP
+  coolant_f: {signal: BASE3.CoolantTemp, convert: c_to_f}
+  intake_air_f: {signal: BASE3.IntakeTemp, convert: c_to_f}
+  fuel_level_pct: BASE3.FuelLevel
+  oil_pressure_psi: {signal: BASE4.OilPress, convert: kpa_to_psi}
+  oil_temp_f: {signal: BASE4.OilTemperature, convert: c_to_f}
+  battery_v: BASE4.BattVolt
+  injector_pw_ms: BASE5.InjPW
+  knock_count: BASE5.KnockCt
+  fuel_trim_pct: BASE6.FuelTrim1
+  lambda: BASE7.Lam1
+  afr: {signal: BASE7.Lam1, convert: lambda_to_afr}
+  gear: BASE0.CurrentGear
+  check_engine: BASE0.CELAct
+  rev_limit_active: BASE0.RevLimAct
+speed: speed_mph
+sim: {rpm: 780, timing_deg: 12, injector_duty_pct: 2.5, speed_mph: 0, pedal_pct: 0, throttle_pct: 1.2,
+      map_kpa: 34, coolant_f: 190, intake_air_f: 86, fuel_level_pct: 55, oil_pressure_psi: 35, oil_temp_f: 180,
+      battery_v: 14.2, injector_pw_ms: 2.3, knock_count: 0, fuel_trim_pct: 1.5, lambda: 1.0, afr: 14.7,
+      gear: 0, check_engine: 0, rev_limit_active: 0}
+sources:
+  - https://github.com/rusefi/rusefi firmware/controllers/can/rusEFI_CAN_verbose.dbc (GPLv3, used as is)
+  - https://wiki.rusefi.com/CAN

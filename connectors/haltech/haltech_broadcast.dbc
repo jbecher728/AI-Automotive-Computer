@@ -1,0 +1,62 @@
+VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: ECU
+
+CM_ "Haltech ECU CAN broadcast protocol (core messages), as used by Haltech Elite/Nexus and emitted in
+'Haltech' mode by Speeduino and rusEFI. 11-bit IDs, big-endian (MSB first). Haltech ECUs run the bus at
+1 Mbit/s; Speeduino emits the same messages at 500 kbit/s.
+Written for AI Automotive Computer. Message and signal names/scales follow rusEFI's can_dash_haltech.dbc;
+byte order follows Haltech's spec and both emitters (rusEFI can_dash_haltech.cpp setShortValueMsb,
+Speeduino comms_CAN.cpp highByte/lowByte), which are big-endian.
+Reference: support.haltech.com/portal/en/kb/articles/haltech-can-ecu-broadcast-protocol";
+
+BO_ 864 ECU_EngineData1: 8 ECU
+ SG_ RPM : 7|16@0+ (1,0) [0|65535] "rpm" Vector__XXX
+ SG_ Manifold_Pressure : 23|16@0+ (0.1,0) [0|6553.5] "kPa" Vector__XXX
+ SG_ Throttle_Position : 39|16@0+ (0.1,0) [0|6553.5] "%" Vector__XXX
+ SG_ Coolant_Pressure : 55|16@0+ (0.1,-101.3) [-101.3|6452.2] "kPa" Vector__XXX
+
+BO_ 865 ECU_EngineData2: 8 ECU
+ SG_ Fuel_Pressure : 7|16@0+ (0.1,-101.3) [-101.3|6452.2] "kPa" Vector__XXX
+ SG_ Oil_Pressure : 23|16@0+ (0.1,-101.3) [-101.3|6452.2] "kPa" Vector__XXX
+ SG_ Engine_Demand : 39|16@0+ (0.1,0) [0|6553.5] "%" Vector__XXX
+ SG_ Wastegate_Pressure : 55|16@0+ (0.1,-101.3) [-101.3|6452.2] "kPa" Vector__XXX
+
+BO_ 866 ECU_InjectionIgnition: 8 ECU
+ SG_ Injection_Stage_1_Duty_Cycle : 7|16@0+ (0.1,0) [0|6553.5] "%" Vector__XXX
+ SG_ Injection_Stage_2_Duty_Cycle : 23|16@0+ (0.1,0) [0|6553.5] "%" Vector__XXX
+ SG_ Ignition_Angle_Leading : 39|16@0- (0.1,0) [-3276.8|3276.7] "deg" Vector__XXX
+
+BO_ 868 ECU_InjectionTime: 8 ECU
+ SG_ Injection_Stage_1_Time : 7|16@0+ (0.001,0) [0|65.535] "ms" Vector__XXX
+ SG_ Injection_Stage_2_Time : 23|16@0+ (0.001,0) [0|65.535] "ms" Vector__XXX
+ SG_ Injection_Stage_3_Time : 39|16@0+ (0.001,0) [0|65.535] "ms" Vector__XXX
+ SG_ Injection_Stage_4_Time : 55|16@0+ (0.001,0) [0|65.535] "ms" Vector__XXX
+
+BO_ 872 ECU_Wideband1to4: 8 ECU
+ SG_ Wideband_Sensor_1 : 7|16@0+ (0.001,0) [0|65.535] "lambda" Vector__XXX
+ SG_ Wideband_Sensor_2 : 23|16@0+ (0.001,0) [0|65.535] "lambda" Vector__XXX
+ SG_ Wideband_Sensor_3 : 39|16@0+ (0.001,0) [0|65.535] "lambda" Vector__XXX
+ SG_ Wideband_Sensor_4 : 55|16@0+ (0.001,0) [0|65.535] "lambda" Vector__XXX
+
+BO_ 880 ECU_VehicleIntakeCam: 8 ECU
+ SG_ Vehicle_Speed : 7|16@0+ (0.1,0) [0|6553.5] "km/h" Vector__XXX
+ SG_ Gear : 31|8@0+ (1,0) [0|255] "" Vector__XXX
+ SG_ Intake_Cam_Angle_1 : 39|16@0- (0.1,0) [-3276.8|3276.7] "deg" Vector__XXX
+ SG_ Intake_Cam_Angle_2 : 55|16@0- (0.1,0) [-3276.8|3276.7] "deg" Vector__XXX
+
+BO_ 882 ECU_BatteryBoostBaro: 8 ECU
+ SG_ Battery_Voltage : 7|16@0+ (0.1,0) [0|6553.5] "V" Vector__XXX
+ SG_ Target_Boost_Level : 39|16@0+ (0.1,0) [0|6553.5] "kPa" Vector__XXX
+ SG_ Barometric_Pressure : 55|16@0+ (0.1,0) [0|6553.5] "kPa" Vector__XXX
+
+BO_ 992 ECU_Temperatures: 8 ECU
+ SG_ Coolant_Temperature : 7|16@0+ (0.1,0) [0|6553.5] "K" Vector__XXX
+ SG_ Air_Temperature : 23|16@0+ (0.1,0) [0|6553.5] "K" Vector__XXX
+ SG_ Fuel_Temperature : 39|16@0+ (0.1,0) [0|6553.5] "K" Vector__XXX
+ SG_ Oil_Temperature : 55|16@0+ (0.1,0) [0|6553.5] "K" Vector__XXX
+

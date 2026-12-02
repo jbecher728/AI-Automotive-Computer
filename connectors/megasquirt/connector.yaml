@@ -1,0 +1,36 @@
+id: megasquirt
+name: MegaSquirt / MicroSquirt (MS2, MS3, MS3-Pro, MicroSquirt, MSPNP)
+category: ecu
+kind: can_broadcast
+summary: Live engine data from MegaSquirt's "Simplified Dash Broadcasting" over CAN.
+can:
+  bitrate: 500000
+  extended: false
+  dbc: megasquirt_dash.dbc
+  default_base_id: 0x5E8     # first message ID in the DBC
+params:
+  base_id:
+    default: 0x5E8
+    help: Only change this if you set "Advanced" dash broadcasting with a different base ID.
+signals:                     # standard name: DBC message.signal (+ unit conversion)
+  map_kpa: MS_DASH_0.map
+  rpm: MS_DASH_0.rpm
+  coolant_f: MS_DASH_0.clt
+  throttle_pct: MS_DASH_0.tps
+  injector_pw_ms: MS_DASH_1.pw1
+  intake_air_f: MS_DASH_1.mat
+  timing_deg: MS_DASH_1.adv_deg
+  afr_target: MS_DASH_2.afrtgt1
+  afr: MS_DASH_2.AFR1
+  ego_correction_pct: MS_DASH_2.EGOcor1
+  egt_f: MS_DASH_2.egt1
+  battery_v: MS_DASH_3.batt
+  knock_retard_deg: MS_DASH_3.knk_rtd
+  speed_mph: {signal: MS_DASH_4.VSS1, convert: mps_to_mph}
+speed: speed_mph
+sim: {rpm: 850, map_kpa: 38, coolant_f: 188, throttle_pct: 1.5, intake_air_f: 92, timing_deg: 18,
+      injector_pw_ms: 2.4, afr: 14.6, afr_target: 14.7, battery_v: 14.1, speed_mph: 0}
+requires_firmware: MS2/Extra 3.4.0+ or MS3 1.4.0+
+sources:
+  - http://www.msextra.com/doc/pdf/Megasquirt_CAN_Broadcast.pdf (section 1)
+  - https://github.com/rusefi/rusefi firmware/controllers/can/can_dash_ms.cpp (cross-check)

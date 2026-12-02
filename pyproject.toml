@@ -9,6 +9,7 @@ dependencies = ["mcp>=2,<3", "pyyaml>=6", "uvicorn>=0.30", "pyserial>=3.5", "obd
 [project.scripts]
 aac-server = "aac.server:main"
 aac = "aac.cli:main"
+aac-build = "aac.build:main"
 
 [tool.setuptools.packages.find]
 include = ["aac*"]
