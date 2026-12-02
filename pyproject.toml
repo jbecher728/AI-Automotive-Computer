@@ -1,0 +1,18 @@
+[project]
+name = "ai-automotive-computer"
+version = "1.0.0"
+description = "Give any AI the keys to your car: ESP32 relay box + MCP server, with the safety rules in the hardware"
+license = {text = "GPL-3.0-or-later"}
+requires-python = ">=3.10"
+dependencies = ["mcp>=2,<3", "pyyaml>=6", "uvicorn>=0.30", "pyserial>=3.5", "obd>=0.7.2"]
+
+[project.scripts]
+aac-server = "aac.server:main"
+aac = "aac.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["aac*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
