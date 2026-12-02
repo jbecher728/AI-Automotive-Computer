@@ -1,0 +1,32 @@
+# Copy to aac.yaml and edit. Every key is optional; missing keys use the defaults
+# in aac/config.py. With no aac.yaml at all, everything runs on the simulator.
+
+car_name: "my car"
+
+box:
+  # "sim" for the simulator, or the ESP32 relay box: http://aac.local or its IP.
+  url: sim
+  # Same value as API_TOKEN in firmware/aac_esp32/secrets.h.
+  token: change-this-token
+
+engine:
+  # none    relay box only
+  # demo    made-up numbers (pairs with the simulator)
+  # obd2    1996+ cars, ELM327 adapter (USB / Bluetooth / Wi-Fi)
+  # xj_sbec 1991-95 Chrysler/Jeep SBEC, Arduino Nano bridge (firmware/xj_bridge)
+  adapter: demo
+  port: auto          # serial port, or auto. For a Wi-Fi ELM327: socket://192.168.0.10:35000
+
+policy:
+  allow_remote_start: true
+  confirm: [start_engine, stop_engine, clear_fault_codes]
+  moving_mph: 2       # refuse ignition commands above this speed (needs engine data)
+  start_wait_seconds: 15
+
+server:               # only for --http (remote AIs)
+  host: 127.0.0.1     # 0.0.0.0 to listen on the network (requires http_token)
+  port: 8765
+  http_token: ""      # python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+  allowed_hosts: []   # e.g. ["mycar.example.com"] when behind a tunnel
+
+audit_log: logs/aac_audit.jsonl

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+logs/
+aac.yaml
+firmware/aac_esp32/secrets.h
+build/
+.pio/

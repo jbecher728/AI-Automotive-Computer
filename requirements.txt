@@ -1,0 +1,5 @@
+mcp>=2,<3
+pyyaml>=6
+uvicorn>=0.30
+pyserial>=3.5      # xj_sbec adapter
+obd>=0.7.2         # obd2 adapter (ELM327)
